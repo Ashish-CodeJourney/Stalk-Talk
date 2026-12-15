@@ -1,6 +1,8 @@
 import type { Server, Socket } from "socket.io";
 import type { PrismaClient } from "@prisma/client";
 import type { Redis } from "ioredis";
+import { RoomJoinPayloadSchema, RoomLeavePayloadSchema } from "@stalk-talk/types";
+import { parsePayload } from "../guards.js";
 import { setUserOnline, setUserOffline, getOnlineUserIds } from "../../services/presence.service.js";
 
 declare module "socket.io" {
@@ -19,8 +21,10 @@ const broadcastRoomUsers = async (io: Server, prisma: PrismaClient, redis: Redis
 };
 
 export const makeRoomHandlers = (io: Server, prisma: PrismaClient, redis: Redis) => {
-  const onJoin = async (socket: Socket, payload: { roomId: string }) => {
-    const { roomId } = payload;
+  const onJoin = async (socket: Socket, payload: unknown) => {
+    const data = parsePayload({ socket, schema: RoomJoinPayloadSchema, payload });
+    if (!data) return;
+    const { roomId } = data;
     const room = await prisma.room.findUnique({ where: { id: roomId } });
     if (!room) {
       socket.emit("error", { code: "ROOM_NOT_FOUND", message: "Room does not exist" });
@@ -31,8 +35,10 @@ export const makeRoomHandlers = (io: Server, prisma: PrismaClient, redis: Redis)
     await broadcastRoomUsers(io, prisma, redis, roomId);
   };
 
-  const onLeave = async (socket: Socket, payload: { roomId: string }) => {
-    const { roomId } = payload;
+  const onLeave = async (socket: Socket, payload: unknown) => {
+    const data = parsePayload({ socket, schema: RoomLeavePayloadSchema, payload });
+    if (!data) return;
+    const { roomId } = data;
     socket.leave(roomId);
     if (socket.userId) await setUserOffline(redis, roomId, socket.userId);
     await broadcastRoomUsers(io, prisma, redis, roomId);

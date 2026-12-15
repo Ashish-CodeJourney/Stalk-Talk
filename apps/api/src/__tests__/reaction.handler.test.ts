@@ -2,7 +2,12 @@ import { describe, it, expect, vi } from "vitest";
 import { makeReactionHandler } from "../socket/handlers/reaction.handler.js";
 import type { PrismaClient } from "@prisma/client";
 
-const makeSocket = (userId = "user-1") => ({ id: "socket-1", userId, emit: vi.fn() });
+const makeSocket = (userId = "user-1", joinedRooms: string[] = ["room-1"]) => ({
+  id: "socket-1",
+  userId,
+  rooms: new Set(["socket-1", ...joinedRooms]),
+  emit: vi.fn(),
+});
 
 const makeIo = () => {
   const toMock = { emit: vi.fn() };
@@ -43,4 +48,27 @@ describe("reaction.handler — onToggle", () => {
     await onToggle(socket as never, { messageId: "nope", emoji: "👍" });
     expect(socket.emit).toHaveBeenCalledWith("error", expect.objectContaining({ code: "MESSAGE_NOT_FOUND" }));
   });
+
+  it("rejects reacting to a message in a room the socket has not joined", async () => {
+    const socket = makeSocket("user-1", ["room-2"]);
+    const io = makeIo();
+    const prisma = makePrisma();
+    const { onToggle } = makeReactionHandler(io as never, prisma);
+    await onToggle(socket as never, { messageId: "msg-1", emoji: "👍" });
+    expect(socket.emit).toHaveBeenCalledWith("error", expect.objectContaining({ code: "NOT_IN_ROOM" }));
+    expect(prisma.reaction.create).not.toHaveBeenCalled();
+    expect(io.to).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, { messageId: "msg-1" }, { messageId: "msg-1", emoji: "x".repeat(33) }])(
+    "rejects malformed payload #%# without touching the database",
+    async (payload) => {
+      const socket = makeSocket();
+      const prisma = makePrisma();
+      const { onToggle } = makeReactionHandler(makeIo() as never, prisma);
+      await onToggle(socket as never, payload);
+      expect(socket.emit).toHaveBeenCalledWith("error", expect.objectContaining({ code: "INVALID_PAYLOAD" }));
+      expect(prisma.message.findUnique).not.toHaveBeenCalled();
+    }
+  );
 });

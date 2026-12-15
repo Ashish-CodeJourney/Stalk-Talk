@@ -5,12 +5,13 @@ import { makeTypingHandlers } from "../socket/handlers/typing.handler.js";
 import type { PrismaClient } from "@prisma/client";
 import type { Redis } from "ioredis";
 
-const makeSocket = (userId = "user-1") => {
+const makeSocket = (userId = "user-1", joinedRooms: string[] = ["room-1"]) => {
   const toMock = { emit: vi.fn() };
   const broadcastToMock = { emit: vi.fn() };
   return {
     id: "socket-1",
     userId,
+    rooms: new Set(["socket-1", ...joinedRooms]),
     join: vi.fn(),
     leave: vi.fn(),
     emit: vi.fn(),
@@ -100,6 +101,29 @@ describe("room.handler — onJoin", () => {
   });
 });
 
+describe("room.handler — payload validation", () => {
+  it.each([undefined, null, "room-1", {}, { roomId: 42 }, { roomId: "" }])(
+    "onJoin rejects malformed payload %j without touching the database",
+    async (payload) => {
+      const socket = makeSocket();
+      const prisma = makePrisma();
+      const { onJoin } = makeRoomHandlers(makeIo() as never, prisma, makeRedis());
+      await onJoin(socket as never, payload);
+      expect(socket.emit).toHaveBeenCalledWith("error", expect.objectContaining({ code: "INVALID_PAYLOAD" }));
+      expect(socket.join).not.toHaveBeenCalled();
+      expect(prisma.room.findUnique).not.toHaveBeenCalled();
+    }
+  );
+
+  it("onLeave rejects a malformed payload", async () => {
+    const socket = makeSocket();
+    const { onLeave } = makeRoomHandlers(makeIo() as never, makePrisma(), makeRedis());
+    await onLeave(socket as never, { roomId: 42 });
+    expect(socket.emit).toHaveBeenCalledWith("error", expect.objectContaining({ code: "INVALID_PAYLOAD" }));
+    expect(socket.leave).not.toHaveBeenCalled();
+  });
+});
+
 describe("room.handler — onLeave", () => {
   it("calls socket.leave with the roomId", async () => {
     const socket = makeSocket();
@@ -137,6 +161,69 @@ describe("message.handler — onSend", () => {
     const { onSend } = makeMessageHandler(io as never, makePrisma());
     await onSend(socket as never, { roomId: "room-1", text: "" });
     expect(socket.emit).toHaveBeenCalledWith("error", expect.objectContaining({ code: "INVALID_MESSAGE" }));
+  });
+});
+
+describe("message.handler — onSend authorization and validation", () => {
+  it("rejects sending to a room the socket has not joined", async () => {
+    const socket = makeSocket("user-1", []);
+    const io = makeIo();
+    const prisma = makePrisma();
+    const { onSend } = makeMessageHandler(io as never, prisma);
+    await onSend(socket as never, { roomId: "room-1", text: "hello" });
+    expect(socket.emit).toHaveBeenCalledWith("error", expect.objectContaining({ code: "NOT_IN_ROOM" }));
+    expect(prisma.message.create).not.toHaveBeenCalled();
+    expect(io.to).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, { roomId: "room-1" }, { roomId: "room-1", text: 42 }, { roomId: "room-1", text: "   " }, { roomId: "room-1", text: "x".repeat(2001) }])(
+    "rejects malformed payload #%# without saving",
+    async (payload) => {
+      const socket = makeSocket();
+      const prisma = makePrisma();
+      const { onSend } = makeMessageHandler(makeIo() as never, prisma);
+      await onSend(socket as never, payload);
+      expect(socket.emit).toHaveBeenCalledWith("error", expect.objectContaining({ code: "INVALID_MESSAGE" }));
+      expect(prisma.message.create).not.toHaveBeenCalled();
+    }
+  );
+
+  it("saves trimmed text", async () => {
+    const prisma = makePrisma();
+    const { onSend } = makeMessageHandler(makeIo() as never, prisma);
+    await onSend(makeSocket() as never, { roomId: "room-1", text: "  hello  " });
+    expect(prisma.message.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { userId: "user-1", roomId: "room-1", text: "hello" } })
+    );
+  });
+
+  it("emits an error instead of rejecting when saving fails", async () => {
+    const socket = makeSocket();
+    const prisma = makePrisma();
+    (prisma.message.create as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("db down"));
+    const { onSend } = makeMessageHandler(makeIo() as never, prisma);
+    await expect(onSend(socket as never, { roomId: "room-1", text: "hello" })).resolves.toBeUndefined();
+    expect(socket.emit).toHaveBeenCalledWith("error", expect.objectContaining({ code: "SEND_FAILED" }));
+  });
+});
+
+describe("message.handler — onEdit/onDelete validation", () => {
+  it("onEdit rejects a non-string text without touching the database", async () => {
+    const socket = makeSocket();
+    const prisma = makePrisma();
+    const { onEdit } = makeMessageHandler(makeIo() as never, prisma);
+    await onEdit(socket as never, { messageId: "msg-1", text: 42 });
+    expect(socket.emit).toHaveBeenCalledWith("error", expect.objectContaining({ code: "INVALID_MESSAGE" }));
+    expect(prisma.message.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("onDelete rejects a malformed payload without touching the database", async () => {
+    const socket = makeSocket();
+    const prisma = makePrisma();
+    const { onDelete } = makeMessageHandler(makeIo() as never, prisma);
+    await onDelete(socket as never, { messageId: 42 });
+    expect(socket.emit).toHaveBeenCalledWith("error", expect.objectContaining({ code: "INVALID_PAYLOAD" }));
+    expect(prisma.message.findUnique).not.toHaveBeenCalled();
   });
 });
 
@@ -200,5 +287,20 @@ describe("typing.handler", () => {
       "typing:update",
       { roomId: "room-1", userId: "user-1", isTyping: false }
     );
+  });
+
+  it("does not broadcast typing to a room the socket has not joined", () => {
+    const socket = makeSocket("user-1", []);
+    const { onTypingStart, onTypingStop } = makeTypingHandlers();
+    onTypingStart(socket as never, { roomId: "room-1" });
+    onTypingStop(socket as never, { roomId: "room-1" });
+    expect(socket.broadcast.to).not.toHaveBeenCalled();
+  });
+
+  it("ignores a malformed typing payload", () => {
+    const socket = makeSocket();
+    const { onTypingStart } = makeTypingHandlers();
+    onTypingStart(socket as never, null);
+    expect(socket.broadcast.to).not.toHaveBeenCalled();
   });
 });
