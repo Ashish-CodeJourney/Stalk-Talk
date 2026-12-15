@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Redis } from "ioredis";
 import { loadConfig } from "./config.js";
+import { createShutdown } from "./shutdown.js";
 
 try {
   process.loadEnvFile(new URL("../.env", import.meta.url));
@@ -26,21 +27,36 @@ const app = buildApp({
   corsOrigin: config.frontendUrl,
 });
 
-app.listen({ port: config.port, host: "0.0.0.0" }, (err, address) => {
-  if (err) {
-    console.error(err);
-    process.exit(1);
-  }
-
-  createSocketServer({
-    httpServer: app.server,
-    prisma,
-    redis,
-    pubClient,
-    subClient,
-    jwtSecret: config.jwtSecret,
-    corsOrigin: config.frontendUrl,
-  });
-
-  console.log(`API + Socket.IO listening at ${address}`);
+const address = await app.listen({ port: config.port, host: "0.0.0.0" }).catch((err: unknown) => {
+  console.error(err);
+  process.exit(1);
 });
+
+const io = createSocketServer({
+  httpServer: app.server,
+  prisma,
+  redis,
+  pubClient,
+  subClient,
+  jwtSecret: config.jwtSecret,
+  corsOrigin: config.frontendUrl,
+});
+
+console.log(`API + Socket.IO listening at ${address}`);
+
+const shutdown = createShutdown([
+  () => io.close(),
+  () => app.close(),
+  () => redis.quit(),
+  () => pubClient.quit(),
+  () => subClient.quit(),
+  () => prisma.$disconnect(),
+]);
+
+const onSignal = (signal: NodeJS.Signals) => {
+  console.log(`${signal} received, shutting down`);
+  shutdown().then(() => process.exit(0));
+};
+
+process.once("SIGTERM", onSignal);
+process.once("SIGINT", onSignal);
