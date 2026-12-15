@@ -110,3 +110,71 @@ describe("MessageList", () => {
     expect(screen.queryByText("👍")).not.toBeInTheDocument();
   });
 });
+
+describe("MessageList — author and time", () => {
+  const alice = { id: "user-2", username: "alice", avatarUrl: "https://example.com/alice.png" };
+  const bob = { id: "user-3", username: "bob", avatarUrl: null };
+  const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 12, minutes)).toISOString();
+
+  it("shows the sender name and avatar on other users' messages", () => {
+    render(<MessageList messages={[makeMessage({ userId: "user-2", user: alice })]} currentUserId="user-1" />);
+    expect(screen.getByText("alice")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "alice" })).toHaveAttribute("src", alice.avatarUrl);
+  });
+
+  it("falls back to the sender's initial when there is no avatar", () => {
+    render(<MessageList messages={[makeMessage({ userId: "user-3", user: bob })]} currentUserId="user-1" />);
+    expect(screen.getByText("bob")).toBeInTheDocument();
+    expect(screen.getByText("B")).toBeInTheDocument();
+  });
+
+  it("does not show a name header on the current user's own messages", () => {
+    const me = { id: "user-1", username: "me", avatarUrl: null };
+    render(<MessageList messages={[makeMessage({ userId: "user-1", user: me })]} currentUserId="user-1" />);
+    expect(screen.queryByText("me")).not.toBeInTheDocument();
+  });
+
+  it("shows when each message was sent", () => {
+    const { container } = render(
+      <MessageList messages={[makeMessage({ createdAt: at(5) })]} currentUserId="user-1" />
+    );
+    expect(container.querySelector(`time[datetime="${at(5)}"]`)).not.toBeNull();
+  });
+
+  it("shows the sender name once for consecutive messages from the same person", () => {
+    const messages = [
+      makeMessage({ id: "1", userId: "user-2", user: alice, createdAt: at(0) }),
+      makeMessage({ id: "2", userId: "user-2", user: alice, createdAt: at(1) }),
+    ];
+    render(<MessageList messages={messages} currentUserId="user-1" />);
+    expect(screen.getAllByText("alice")).toHaveLength(1);
+  });
+
+  it("repeats the sender name when someone else spoke in between", () => {
+    const messages = [
+      makeMessage({ id: "1", userId: "user-2", user: alice, createdAt: at(0) }),
+      makeMessage({ id: "2", userId: "user-3", user: bob, createdAt: at(1) }),
+      makeMessage({ id: "3", userId: "user-2", user: alice, createdAt: at(2) }),
+    ];
+    render(<MessageList messages={messages} currentUserId="user-1" />);
+    expect(screen.getAllByText("alice")).toHaveLength(2);
+  });
+
+  it("repeats the sender name after a gap of more than five minutes", () => {
+    const messages = [
+      makeMessage({ id: "1", userId: "user-2", user: alice, createdAt: at(0) }),
+      makeMessage({ id: "2", userId: "user-2", user: alice, createdAt: at(6) }),
+    ];
+    render(<MessageList messages={messages} currentUserId="user-1" />);
+    expect(screen.getAllByText("alice")).toHaveLength(2);
+  });
+
+  it("groups messages exactly five minutes apart", () => {
+    const messages = [
+      makeMessage({ id: "1", userId: "user-2", user: alice, createdAt: at(0) }),
+      makeMessage({ id: "2", userId: "user-2", user: alice, createdAt: at(5) }),
+    ];
+    render(<MessageList messages={messages} currentUserId="user-1" />);
+    expect(screen.getAllByText("alice")).toHaveLength(1);
+  });
+});
