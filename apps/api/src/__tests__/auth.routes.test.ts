@@ -37,7 +37,11 @@ const makePrisma = (overrides: Partial<PrismaClient> = {}) =>
 
 describe("GET /auth/github", () => {
   it("redirects to GitHub OAuth authorization URL", async () => {
-    const app = buildApp({ prisma: makePrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
+    const app = buildApp({
+      prisma: makePrisma(),
+      jwtSecret: JWT_SECRET,
+      refreshSecret: REFRESH_SECRET,
+    });
     const res = await app.inject({ method: "GET", url: "/auth/github" });
     expect(res.statusCode).toBe(302);
     expect(res.headers["location"]).toContain("github.com");
@@ -47,34 +51,70 @@ describe("GET /auth/github", () => {
 
 describe("GET /auth/github/callback", () => {
   it("returns 400 when the code query param is missing", async () => {
-    const app = buildApp({ prisma: makePrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
-    const res = await app.inject({ method: "GET", url: "/auth/github/callback" });
+    const app = buildApp({
+      prisma: makePrisma(),
+      jwtSecret: JWT_SECRET,
+      refreshSecret: REFRESH_SECRET,
+    });
+    const res = await app.inject({
+      method: "GET",
+      url: "/auth/github/callback?state=s",
+      cookies: { oauthState: "s" },
+    });
     expect(res.statusCode).toBe(400);
     await app.close();
   });
 
   it("hands the access token to the frontend in the URL fragment, not the query", async () => {
-    const app = buildApp({ prisma: makePrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
-    const res = await app.inject({ method: "GET", url: "/auth/github/callback?code=abc123" });
+    const app = buildApp({
+      prisma: makePrisma(),
+      jwtSecret: JWT_SECRET,
+      refreshSecret: REFRESH_SECRET,
+    });
+    const res = await app.inject({
+      method: "GET",
+      url: "/auth/github/callback?code=abc123&state=s",
+      cookies: { oauthState: "s" },
+    });
     expect(res.statusCode).toBe(302);
-    expect(res.headers["location"]).toMatch(/^http:\/\/localhost:5173\/auth\/callback#token=[\w.-]+$/);
+    expect(res.headers["location"]).toMatch(
+      /^http:\/\/localhost:5173\/auth\/callback#token=[\w.-]+$/
+    );
     await app.close();
   });
 });
 
 describe("refresh cookie", () => {
   it("is httpOnly, secure and sent on cross-site requests from the frontend", async () => {
-    const app = buildApp({ prisma: makePrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
-    const res = await app.inject({ method: "GET", url: "/auth/github/callback?code=abc123" });
+    const app = buildApp({
+      prisma: makePrisma(),
+      jwtSecret: JWT_SECRET,
+      refreshSecret: REFRESH_SECRET,
+    });
+    const res = await app.inject({
+      method: "GET",
+      url: "/auth/github/callback?code=abc123&state=s",
+      cookies: { oauthState: "s" },
+    });
     const cookie = res.cookies.find((c) => c.name === "refreshToken");
-    expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "None", path: "/auth", maxAge: 604800 });
+    expect(cookie).toMatchObject({
+      httpOnly: true,
+      secure: true,
+      sameSite: "None",
+      path: "/auth",
+      maxAge: 604800,
+    });
     await app.close();
   });
 });
 
 describe("POST /auth/refresh", () => {
   it("returns 401 when no refresh token cookie is present", async () => {
-    const app = buildApp({ prisma: makePrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
+    const app = buildApp({
+      prisma: makePrisma(),
+      jwtSecret: JWT_SECRET,
+      refreshSecret: REFRESH_SECRET,
+    });
     const res = await app.inject({ method: "POST", url: "/auth/refresh" });
     expect(res.statusCode).toBe(401);
     await app.close();
@@ -83,7 +123,11 @@ describe("POST /auth/refresh", () => {
 
 describe("DELETE /auth/logout", () => {
   it("clears the refresh token cookie and returns 204", async () => {
-    const app = buildApp({ prisma: makePrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
+    const app = buildApp({
+      prisma: makePrisma(),
+      jwtSecret: JWT_SECRET,
+      refreshSecret: REFRESH_SECRET,
+    });
     const res = await app.inject({ method: "DELETE", url: "/auth/logout" });
     expect(res.statusCode).toBe(204);
     expect(res.headers["set-cookie"]).toBeDefined();
@@ -93,7 +137,11 @@ describe("DELETE /auth/logout", () => {
 
 describe("GET /users/me", () => {
   it("returns 401 without Authorization header", async () => {
-    const app = buildApp({ prisma: makePrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
+    const app = buildApp({
+      prisma: makePrisma(),
+      jwtSecret: JWT_SECRET,
+      refreshSecret: REFRESH_SECRET,
+    });
     const res = await app.inject({ method: "GET", url: "/users/me" });
     expect(res.statusCode).toBe(401);
     await app.close();
@@ -102,7 +150,11 @@ describe("GET /users/me", () => {
   it("returns the current user with a valid token", async () => {
     const { signAccessToken } = await import("../services/token.service.js");
     const token = signAccessToken({ userId: "user-1", secret: JWT_SECRET });
-    const app = buildApp({ prisma: makePrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
+    const app = buildApp({
+      prisma: makePrisma(),
+      jwtSecret: JWT_SECRET,
+      refreshSecret: REFRESH_SECRET,
+    });
     const res = await app.inject({
       method: "GET",
       url: "/users/me",
@@ -129,27 +181,51 @@ const makeStatefulPrisma = () => {
 };
 
 const signIn = async (app: ReturnType<typeof buildApp>) => {
-  const res = await app.inject({ method: "GET", url: "/auth/github/callback?code=abc123" });
+  const res = await app.inject({
+    method: "GET",
+    url: "/auth/github/callback?code=abc123&state=s",
+    cookies: { oauthState: "s" },
+  });
   const cookie = res.cookies.find((c) => c.name === "refreshToken");
   return cookie!.value;
 };
 
 describe("session lifecycle", () => {
   it("issues a new access token for a signed-in user's refresh cookie", async () => {
-    const app = buildApp({ prisma: makeStatefulPrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
+    const app = buildApp({
+      prisma: makeStatefulPrisma(),
+      jwtSecret: JWT_SECRET,
+      refreshSecret: REFRESH_SECRET,
+    });
     const refreshToken = await signIn(app);
-    const res = await app.inject({ method: "POST", url: "/auth/refresh", cookies: { refreshToken } });
+    const res = await app.inject({
+      method: "POST",
+      url: "/auth/refresh",
+      cookies: { refreshToken },
+    });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toHaveProperty("accessToken");
     await app.close();
   });
 
   it("rejects the refresh cookie after logout, even if it was copied", async () => {
-    const app = buildApp({ prisma: makeStatefulPrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
+    const app = buildApp({
+      prisma: makeStatefulPrisma(),
+      jwtSecret: JWT_SECRET,
+      refreshSecret: REFRESH_SECRET,
+    });
     const refreshToken = await signIn(app);
-    const logout = await app.inject({ method: "DELETE", url: "/auth/logout", cookies: { refreshToken } });
+    const logout = await app.inject({
+      method: "DELETE",
+      url: "/auth/logout",
+      cookies: { refreshToken },
+    });
     expect(logout.statusCode).toBe(204);
-    const res = await app.inject({ method: "POST", url: "/auth/refresh", cookies: { refreshToken } });
+    const res = await app.inject({
+      method: "POST",
+      url: "/auth/refresh",
+      cookies: { refreshToken },
+    });
     expect(res.statusCode).toBe(401);
     await app.close();
   });
@@ -157,7 +233,11 @@ describe("session lifecycle", () => {
   it("logs out cleanly with an invalid refresh cookie", async () => {
     const prisma = makeStatefulPrisma();
     const app = buildApp({ prisma, jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
-    const res = await app.inject({ method: "DELETE", url: "/auth/logout", cookies: { refreshToken: "garbage" } });
+    const res = await app.inject({
+      method: "DELETE",
+      url: "/auth/logout",
+      cookies: { refreshToken: "garbage" },
+    });
     expect(res.statusCode).toBe(204);
     expect(prisma.user.update).not.toHaveBeenCalled();
     await app.close();
