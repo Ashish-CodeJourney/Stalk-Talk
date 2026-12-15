@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import type { AuthedRouteOptions } from "../../app.js";
+import { REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS } from "./refresh-cookie.js";
 import { signAccessToken, signRefreshToken, hashToken } from "../../services/token.service.js";
 import { fetchGoogleUser } from "../../services/google.service.js";
 
 const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
-const REFRESH_COOKIE = "refreshToken";
 
 export const googleAuthRoutes = async (app: FastifyInstance, opts: AuthedRouteOptions) => {
   const { prisma, jwtSecret, refreshSecret } = opts;
@@ -48,7 +48,7 @@ export const googleAuthRoutes = async (app: FastifyInstance, opts: AuthedRouteOp
     const refreshToken = signRefreshToken({ userId: user.id, secret: refreshSecret });
     await prisma.user.update({ where: { id: user.id }, data: { refreshToken: await hashToken(refreshToken) } });
 
-    reply.setCookie(REFRESH_COOKIE, refreshToken, { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
+    reply.setCookie(REFRESH_COOKIE, refreshToken, REFRESH_COOKIE_OPTIONS);
     return reply.redirect(`${frontendUrl}/auth/callback?token=${accessToken}`);
   });
 };

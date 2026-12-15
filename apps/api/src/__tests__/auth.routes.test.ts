@@ -62,6 +62,16 @@ describe("GET /auth/github/callback", () => {
   });
 });
 
+describe("refresh cookie", () => {
+  it("is httpOnly, secure and sent on cross-site requests from the frontend", async () => {
+    const app = buildApp({ prisma: makePrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
+    const res = await app.inject({ method: "GET", url: "/auth/github/callback?code=abc123" });
+    const cookie = res.cookies.find((c) => c.name === "refreshToken");
+    expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "None", path: "/auth", maxAge: 604800 });
+    await app.close();
+  });
+});
+
 describe("POST /auth/refresh", () => {
   it("returns 401 when no refresh token cookie is present", async () => {
     const app = buildApp({ prisma: makePrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });

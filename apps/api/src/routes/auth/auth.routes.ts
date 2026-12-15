@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import type { AuthedRouteOptions } from "../../app.js";
+import { REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS } from "./refresh-cookie.js";
 import { signAccessToken, signRefreshToken, hashToken, verifyTokenHash, verifyAccessToken } from "../../services/token.service.js";
 import { fetchGitHubUser } from "../../services/github.service.js";
 
 const GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
-const REFRESH_COOKIE = "refreshToken";
 
 export const authRoutes = async (app: FastifyInstance, opts: AuthedRouteOptions) => {
   const { prisma, jwtSecret, refreshSecret } = opts;
@@ -42,7 +42,7 @@ export const authRoutes = async (app: FastifyInstance, opts: AuthedRouteOptions)
 
     await prisma.user.update({ where: { id: user.id }, data: { refreshToken: hashedRefresh } });
 
-    reply.setCookie(REFRESH_COOKIE, refreshToken, { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
+    reply.setCookie(REFRESH_COOKIE, refreshToken, REFRESH_COOKIE_OPTIONS);
     return reply.redirect(`${frontendUrl}/auth/callback?token=${accessToken}`);
   });
 
@@ -68,12 +68,12 @@ export const authRoutes = async (app: FastifyInstance, opts: AuthedRouteOptions)
     const hashed = await hashToken(newRefresh);
     await prisma.user.update({ where: { id: userId }, data: { refreshToken: hashed } });
 
-    reply.setCookie(REFRESH_COOKIE, newRefresh, { httpOnly: true, secure: true, sameSite: "lax", path: "/" });
+    reply.setCookie(REFRESH_COOKIE, newRefresh, REFRESH_COOKIE_OPTIONS);
     return { accessToken };
   });
 
   app.delete("/auth/logout", async (_req, reply) => {
-    reply.clearCookie(REFRESH_COOKIE, { path: "/" });
+    reply.clearCookie(REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS);
     return reply.status(204).send();
   });
 };

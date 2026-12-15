@@ -15,9 +15,10 @@ export type AppOptions = {
   jwtSecret?: string;
   refreshSecret?: string;
   rateLimit?: RateLimitOptions;
+  corsOrigin?: string;
 };
 
-export type AuthedRouteOptions = Required<Omit<AppOptions, "rateLimit">>;
+export type AuthedRouteOptions = Required<Omit<AppOptions, "rateLimit" | "corsOrigin">>;
 
 export const buildApp = (opts: AppOptions = {}) => {
   const app = Fastify();
@@ -29,7 +30,11 @@ export const buildApp = (opts: AppOptions = {}) => {
     });
   }
 
-  app.register(cors, { methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"] });
+  app.register(cors, {
+    origin: opts.corsOrigin ?? "http://localhost:5173",
+    credentials: true,
+    methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"],
+  });
   app.register(cookie);
 
   app.after(() => {

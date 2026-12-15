@@ -19,7 +19,12 @@ const redis = new Redis(config.redisUrl);
 const pubClient = new Redis(config.redisUrl);
 const subClient = pubClient.duplicate();
 
-const app = buildApp({ prisma, jwtSecret: config.jwtSecret, refreshSecret: config.refreshSecret });
+const app = buildApp({
+  prisma,
+  jwtSecret: config.jwtSecret,
+  refreshSecret: config.refreshSecret,
+  corsOrigin: config.frontendUrl,
+});
 
 app.listen({ port: config.port, host: "0.0.0.0" }, (err, address) => {
   if (err) {
