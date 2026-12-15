@@ -13,6 +13,14 @@ export const authRoutes = async (app: FastifyInstance, opts: AuthedRouteOptions)
   const clientSecret = process.env["GITHUB_CLIENT_SECRET"] ?? "";
   const frontendUrl = process.env["FRONTEND_URL"] ?? "http://localhost:5173";
 
+  const userIdFromRefreshToken = (token: string) => {
+    try {
+      return verifyAccessToken({ token, secret: refreshSecret }).userId;
+    } catch {
+      return undefined;
+    }
+  };
+
   app.get("/auth/github", async (_req, reply) => {
     const url = `${GITHUB_AUTHORIZE_URL}?client_id=${clientId}&scope=user:email`;
     return reply.redirect(url);
@@ -72,7 +80,10 @@ export const authRoutes = async (app: FastifyInstance, opts: AuthedRouteOptions)
     return { accessToken };
   });
 
-  app.delete("/auth/logout", async (_req, reply) => {
+  app.delete("/auth/logout", async (req, reply) => {
+    const token = req.cookies[REFRESH_COOKIE];
+    const userId = token ? userIdFromRefreshToken(token) : undefined;
+    if (userId) await prisma.user.update({ where: { id: userId }, data: { refreshToken: null } });
     reply.clearCookie(REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS);
     return reply.status(204).send();
   });
