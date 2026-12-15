@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MessageSchema, ReactionSummarySchema } from "./message.schema.js";
+import { MessageSchema, ReactionSummarySchema, UserSummarySchema } from "./message.schema.js";
 
 export const RoomJoinPayloadSchema = z.object({ roomId: z.string().min(1) });
 export const RoomLeavePayloadSchema = z.object({ roomId: z.string().min(1) });
@@ -29,11 +29,7 @@ export const ReactionUpdatedEventSchema = z.object({
   roomId: z.string().min(1),
   reactions: z.array(ReactionSummarySchema),
 });
-export const PresenceUserSchema = z.object({
-  id: z.string().min(1),
-  username: z.string().min(1),
-  avatarUrl: z.string().nullable(),
-});
+export const PresenceUserSchema = UserSummarySchema;
 export const RoomUsersEventSchema = z.object({
   roomId: z.string().min(1),
   users: z.array(PresenceUserSchema),

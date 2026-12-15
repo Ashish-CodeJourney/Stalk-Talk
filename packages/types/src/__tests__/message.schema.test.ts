@@ -1,6 +1,30 @@
 import { describe, it, expect } from "vitest";
 import { MessageSchema, type Message } from "../message.schema.js";
 
+const validMessage = () => ({
+  id: "clx000000000000000000002",
+  text: "Hello world",
+  userId: "clx000000000000000000000",
+  roomId: "clx000000000000000000001",
+  createdAt: new Date().toISOString(),
+});
+
+describe("MessageSchema — author", () => {
+  it("keeps the author summary when present", () => {
+    const user = { id: "clx000000000000000000000", username: "alice", avatarUrl: null };
+    expect(MessageSchema.parse({ ...validMessage(), user }).user).toEqual(user);
+  });
+
+  it("accepts a message without an author summary", () => {
+    expect(MessageSchema.parse(validMessage()).user).toBeUndefined();
+  });
+
+  it("rejects an author without a username", () => {
+    const user = { id: "clx000000000000000000000", username: "", avatarUrl: null };
+    expect(() => MessageSchema.parse({ ...validMessage(), user })).toThrow();
+  });
+});
+
 describe("MessageSchema", () => {
   it("accepts a valid message", () => {
     const input = {
