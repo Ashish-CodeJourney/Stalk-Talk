@@ -25,7 +25,7 @@
     "fastify": "^5.12.9",
     "ioredis": "^5.11.1",
     "jsonwebtoken": "^9.0.3",
-    "pg": "^8.22.0",
+    "pg": "^8.23.1",
     "prisma": "^7.10.1",
     "socket.io": "^4.8.4",
     "zod": "^4.6.7"
@@ -34,9 +34,9 @@
     "@stalk-talk/config": "workspace:*",
     "@types/bcryptjs": "^3.0.0",
     "@types/jsonwebtoken": "^9.0.10",
-    "@types/node": "^22.15.29",
+    "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
-    "tsx": "^4.19.3",
+    "tsx": "^4.23.16",
     "vitest": "^4.1.12"
   }
 }
