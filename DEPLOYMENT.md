@@ -74,8 +74,8 @@ The repo includes `render.yaml` at the root, so the fastest path is a Blueprint:
 ```
 DATABASE_URL=postgresql://postgres.[project-ref]:[password]@aws-0-[region].pooler.supabase.com:5432/postgres
 REDIS_URL=rediss://...                      # from Upstash
-JWT_SECRET=<openssl rand -base64 32>
-REFRESH_SECRET=<openssl rand -base64 32>
+JWT_SECRET=<openssl rand -base64 32>      # required, 32+ chars
+REFRESH_SECRET=<openssl rand -base64 32>  # required, 32+ chars, different from JWT_SECRET
 GITHUB_CLIENT_ID=...
 GITHUB_CLIENT_SECRET=...
 GOOGLE_CLIENT_ID=...
@@ -85,6 +85,8 @@ API_URL=https://<your-api>.onrender.com
 ```
 
 4. Deploy. Render builds with `pnpm build` (via `corepack enable && pnpm install`) and starts with `pnpm start`, which runs `prisma migrate deploy` before booting the server — migrations apply automatically on every deploy.
+
+> The API refuses to start if either secret is missing, shorter than 32 characters, or identical to the other. `FRONTEND_URL` must exactly match the web app's origin (scheme + host, no trailing slash): it is the only origin CORS allows, and the refresh cookie is sent cross-site only to it.
 
 After the first deploy, note the public URL (e.g. `https://stalk-talk-api.onrender.com`) and update `FRONTEND_URL`/`API_URL` if they don't match, plus the OAuth callback URLs.
 
