@@ -51,7 +51,7 @@ export const authRoutes = async (app: FastifyInstance, opts: AuthedRouteOptions)
     await prisma.user.update({ where: { id: user.id }, data: { refreshToken: hashedRefresh } });
 
     reply.setCookie(REFRESH_COOKIE, refreshToken, REFRESH_COOKIE_OPTIONS);
-    return reply.redirect(`${frontendUrl}/auth/callback?token=${accessToken}`);
+    return reply.redirect(`${frontendUrl}/auth/callback#token=${accessToken}`);
   });
 
   app.post("/auth/refresh", async (req, reply) => {

@@ -1,14 +1,14 @@
 import { useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuthContext } from "./AuthContext.js";
 
 export const AuthCallback = () => {
-  const [params] = useSearchParams();
+  const { hash } = useLocation();
   const { login } = useAuthContext();
   const navigate = useNavigate();
 
   useEffect(() => {
-    const token = params.get("token");
+    const token = new URLSearchParams(hash.slice(1)).get("token");
     if (token) {
       login(token);
       navigate("/chat", { replace: true });

@@ -53,11 +53,11 @@ describe("GET /auth/github/callback", () => {
     await app.close();
   });
 
-  it("redirects to the frontend's auth callback route with the access token", async () => {
+  it("hands the access token to the frontend in the URL fragment, not the query", async () => {
     const app = buildApp({ prisma: makePrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
     const res = await app.inject({ method: "GET", url: "/auth/github/callback?code=abc123" });
     expect(res.statusCode).toBe(302);
-    expect(res.headers["location"]).toMatch(/^http:\/\/localhost:5173\/auth\/callback\?token=/);
+    expect(res.headers["location"]).toMatch(/^http:\/\/localhost:5173\/auth\/callback#token=[\w.-]+$/);
     await app.close();
   });
 });

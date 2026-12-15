@@ -49,6 +49,6 @@ export const googleAuthRoutes = async (app: FastifyInstance, opts: AuthedRouteOp
     await prisma.user.update({ where: { id: user.id }, data: { refreshToken: await hashToken(refreshToken) } });
 
     reply.setCookie(REFRESH_COOKIE, refreshToken, REFRESH_COOKIE_OPTIONS);
-    return reply.redirect(`${frontendUrl}/auth/callback?token=${accessToken}`);
+    return reply.redirect(`${frontendUrl}/auth/callback#token=${accessToken}`);
   });
 };

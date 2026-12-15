@@ -2,6 +2,14 @@ import { describe, it, expect, vi } from "vitest";
 import { buildApp } from "../app.js";
 import type { PrismaClient } from "@prisma/client";
 
+vi.mock("../services/google.service.js", () => ({
+  fetchGoogleUser: vi.fn().mockResolvedValue({
+    sub: "google-1",
+    email: "alice@example.com",
+    picture: "https://example.com/alice.png",
+  }),
+}));
+
 const JWT_SECRET = "test-secret-at-least-32-chars-long!!";
 const REFRESH_SECRET = "refresh-secret-at-least-32-chars!!";
 
@@ -28,6 +36,14 @@ describe("GET /auth/google/callback", () => {
     const app = buildApp({ prisma: makePrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
     const res = await app.inject({ method: "GET", url: "/auth/google/callback" });
     expect(res.statusCode).toBe(400);
+    await app.close();
+  });
+
+  it("hands the access token to the frontend in the URL fragment, not the query", async () => {
+    const app = buildApp({ prisma: makePrisma(), jwtSecret: JWT_SECRET, refreshSecret: REFRESH_SECRET });
+    const res = await app.inject({ method: "GET", url: "/auth/google/callback?code=abc123" });
+    expect(res.statusCode).toBe(302);
+    expect(res.headers["location"]).toMatch(/^http:\/\/localhost:5173\/auth\/callback#token=[\w.-]+$/);
     await app.close();
   });
 });

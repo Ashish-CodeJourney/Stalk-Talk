@@ -9,7 +9,7 @@ const mockLogin = vi.fn();
 beforeEach(() => mockLogin.mockClear());
 
 const renderCallback = (token: string | null) => {
-  const path = token ? `/?token=${token}` : "/";
+  const path = token ? `/#token=${token}` : "/";
   const value: AuthContextValue = {
     token: null,
     isAuthenticated: false,
@@ -29,7 +29,7 @@ const renderCallback = (token: string | null) => {
 };
 
 describe("AuthCallback", () => {
-  it("calls login with the token from the URL and redirects to /chat", () => {
+  it("calls login with the token from the URL fragment and redirects to /chat", () => {
     renderCallback("my-jwt-token");
     expect(mockLogin).toHaveBeenCalledWith("my-jwt-token");
     expect(screen.getByText("Chat page")).toBeInTheDocument();
@@ -38,5 +38,18 @@ describe("AuthCallback", () => {
   it("redirects to home when no token in URL", () => {
     renderCallback(null);
     expect(mockLogin).not.toHaveBeenCalledWith(expect.any(String));
+  });
+
+  it("ignores a token passed in the query string", () => {
+    render(
+      <AuthContext.Provider value={{ token: null, isAuthenticated: false, login: mockLogin, logout: vi.fn() }}>
+        <MemoryRouter initialEntries={["/?token=leaked"]}>
+          <Routes>
+            <Route path="/" element={<AuthCallback />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    );
+    expect(mockLogin).not.toHaveBeenCalled();
   });
 });
