@@ -63,6 +63,30 @@ describe("Socket event schemas — client to server", () => {
   it("rejects a reaction payload with empty emoji", () => {
     expect(() => ReactionPayloadSchema.parse({ messageId: "clx02", emoji: "" })).toThrow();
   });
+
+  it("trims message:send text", () => {
+    expect(MessageSendPayloadSchema.parse({ roomId: "clx01", text: "  hi  " })).toEqual({ roomId: "clx01", text: "hi" });
+  });
+
+  it("rejects whitespace-only message:send text", () => {
+    expect(() => MessageSendPayloadSchema.parse({ roomId: "clx01", text: "   " })).toThrow();
+  });
+
+  it("rejects non-string message:send text", () => {
+    expect(() => MessageSendPayloadSchema.parse({ roomId: "clx01", text: 42 })).toThrow();
+  });
+
+  it("rejects whitespace-only message:edit text", () => {
+    expect(() => MessageEditPayloadSchema.parse({ messageId: "m1", text: "   " })).toThrow();
+  });
+
+  it("accepts a multi-codepoint emoji reaction", () => {
+    expect(ReactionPayloadSchema.parse({ messageId: "m1", emoji: "👨‍👩‍👧‍👦" })).toEqual({ messageId: "m1", emoji: "👨‍👩‍👧‍👦" });
+  });
+
+  it("rejects an oversized reaction emoji", () => {
+    expect(() => ReactionPayloadSchema.parse({ messageId: "m1", emoji: "x".repeat(33) })).toThrow();
+  });
 });
 
 describe("Socket event schemas — server to client", () => {

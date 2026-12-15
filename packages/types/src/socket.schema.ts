@@ -5,16 +5,16 @@ export const RoomJoinPayloadSchema = z.object({ roomId: z.string().min(1) });
 export const RoomLeavePayloadSchema = z.object({ roomId: z.string().min(1) });
 export const MessageSendPayloadSchema = z.object({
   roomId: z.string().min(1),
-  text: z.string().min(1).max(2000),
+  text: z.string().trim().min(1).max(2000),
 });
 export const MessageEditPayloadSchema = z.object({
   messageId: z.string().min(1),
-  text: z.string().min(1).max(2000),
+  text: z.string().trim().min(1).max(2000),
 });
 export const MessageDeletePayloadSchema = z.object({ messageId: z.string().min(1) });
 export const ReactionPayloadSchema = z.object({
   messageId: z.string().min(1),
-  emoji: z.string().min(1),
+  emoji: z.string().min(1).max(32),
 });
 export const TypingPayloadSchema = z.object({ roomId: z.string().min(1) });
 
