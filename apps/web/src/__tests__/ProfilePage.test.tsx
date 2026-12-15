@@ -7,7 +7,8 @@ import * as userApi from "../features/auth/user.api.js";
 
 vi.mock("../features/auth/user.api.js");
 vi.mock("../features/auth/AuthContext.js", () => ({
-  useAuthContext: () => ({ token: "tok", isAuthenticated: true, login: vi.fn(), logout: vi.fn() }),
+  useAuthContext: () => ({ token: "tok", isAuthenticated: true,
+    isRestoring: false, login: vi.fn(), logout: vi.fn() }),
 }));
 
 const makeClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });

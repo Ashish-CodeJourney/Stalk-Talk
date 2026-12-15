@@ -13,6 +13,7 @@ const renderCallback = (token: string | null) => {
   const value: AuthContextValue = {
     token: null,
     isAuthenticated: false,
+    isRestoring: false,
     login: mockLogin,
     logout: vi.fn(),
   };
@@ -42,7 +43,8 @@ describe("AuthCallback", () => {
 
   it("ignores a token passed in the query string", () => {
     render(
-      <AuthContext.Provider value={{ token: null, isAuthenticated: false, login: mockLogin, logout: vi.fn() }}>
+      <AuthContext.Provider value={{ token: null, isAuthenticated: false,
+    isRestoring: false, login: mockLogin, logout: vi.fn() }}>
         <MemoryRouter initialEntries={["/?token=leaked"]}>
           <Routes>
             <Route path="/" element={<AuthCallback />} />

@@ -9,7 +9,8 @@ vi.mock("../features/rooms/room.api.js");
 
 const mockLogout = vi.fn();
 vi.mock("../features/auth/AuthContext.js", () => ({
-  useAuthContext: () => ({ token: "tok", isAuthenticated: true, login: vi.fn(), logout: mockLogout }),
+  useAuthContext: () => ({ token: "tok", isAuthenticated: true,
+    isRestoring: false, login: vi.fn(), logout: mockLogout }),
 }));
 
 const wrap = (ui: React.ReactElement) => {
