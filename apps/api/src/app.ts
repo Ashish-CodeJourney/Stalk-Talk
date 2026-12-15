@@ -29,7 +29,7 @@ export const buildApp = (opts: AppOptions = {}) => {
     });
   }
 
-  app.register(cors);
+  app.register(cors, { methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE"] });
   app.register(cookie);
 
   app.after(() => {

@@ -15,6 +15,21 @@ describe("buildApp", () => {
     expect(response.json()).toEqual({ status: "ok" });
   });
 
+  it("CORS preflight allows DELETE so cross-origin logout works", async () => {
+    const app = buildApp();
+    const response = await app.inject({
+      method: "OPTIONS",
+      url: "/auth/logout",
+      headers: {
+        origin: "https://web.example.com",
+        "access-control-request-method": "DELETE",
+      },
+    });
+    expect(response.statusCode).toBe(204);
+    expect(response.headers["access-control-allow-methods"]).toContain("DELETE");
+    await app.close();
+  });
+
   it("unknown route returns 404", async () => {
     const app = buildApp();
     const response = await app.inject({ method: "GET", url: "/not-a-route" });
