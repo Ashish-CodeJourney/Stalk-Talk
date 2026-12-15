@@ -28,7 +28,6 @@ const mockUser = {
 const makePrisma = (overrides: Partial<PrismaClient> = {}) =>
   ({
     user: {
-      upsert: vi.fn().mockResolvedValue(mockUser),
       findUnique: vi.fn().mockResolvedValue(mockUser),
       update: vi.fn().mockResolvedValue(mockUser),
     },
@@ -170,8 +169,7 @@ const makeStatefulPrisma = () => {
   const store = { user: { ...mockUser, refreshToken: null as string | null } };
   return {
     user: {
-      upsert: vi.fn(async () => store.user),
-      findUnique: vi.fn(async () => store.user),
+            findUnique: vi.fn(async () => store.user),
       update: vi.fn(async ({ data }: { data: { refreshToken: string | null } }) => {
         store.user = { ...store.user, ...data };
         return store.user;

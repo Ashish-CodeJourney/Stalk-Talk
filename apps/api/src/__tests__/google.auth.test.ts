@@ -13,21 +13,21 @@ vi.mock("../services/google.service.js", () => ({
 const JWT_SECRET = "test-secret-at-least-32-chars-long!!";
 const REFRESH_SECRET = "refresh-secret-at-least-32-chars!!";
 
+const googleUser = {
+  id: "u1",
+  username: "alice",
+  email: "a@b.com",
+  provider: "google",
+  providerId: "1",
+  refreshToken: null,
+  createdAt: new Date(),
+};
+
 const makePrisma = () =>
   ({
     user: {
-      upsert: vi
-        .fn()
-        .mockResolvedValue({
-          id: "u1",
-          username: "alice",
-          email: "a@b.com",
-          provider: "google",
-          providerId: "1",
-          refreshToken: null,
-          createdAt: new Date(),
-        }),
-      update: vi.fn(),
+      findUnique: vi.fn().mockResolvedValue(googleUser),
+      update: vi.fn().mockResolvedValue(googleUser),
     },
   }) as unknown as PrismaClient;
 

@@ -10,6 +10,7 @@ import {
   verifyAccessToken,
 } from "../../services/token.service.js";
 import { fetchGitHubUser } from "../../services/github.service.js";
+import { findOrCreateOAuthUser } from "../../services/oauth-user.service.js";
 
 const GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
 
@@ -47,15 +48,14 @@ export const authRoutes = async (app: FastifyInstance, opts: AuthedRouteOptions)
 
       const githubUser = await fetchGitHubUser({ code, clientId, clientSecret });
 
-      const user = await prisma.user.upsert({
-        where: { provider_providerId: { provider: "github", providerId: String(githubUser.id) } },
-        update: { email: githubUser.email, avatarUrl: githubUser.avatar_url },
-        create: {
+      const user = await findOrCreateOAuthUser({
+        prisma,
+        profile: {
+          provider: "github",
+          providerId: String(githubUser.id),
           email: githubUser.email,
           username: githubUser.login,
           avatarUrl: githubUser.avatar_url,
-          provider: "github",
-          providerId: String(githubUser.id),
         },
       });
 

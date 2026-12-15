@@ -25,7 +25,7 @@ const user = {
 const makeApp = () =>
   buildApp({
     prisma: {
-      user: { upsert: vi.fn().mockResolvedValue(user), update: vi.fn() },
+      user: { findUnique: vi.fn().mockResolvedValue(user), update: vi.fn().mockResolvedValue(user) },
     } as unknown as PrismaClient,
     jwtSecret: "j".repeat(32),
     refreshSecret: "r".repeat(32),

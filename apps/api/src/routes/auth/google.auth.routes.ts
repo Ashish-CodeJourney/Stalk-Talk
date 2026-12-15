@@ -4,6 +4,7 @@ import { REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS } from "./refresh-cookie.js";
 import { issueOAuthState, consumeOAuthState } from "./oauth-state.js";
 import { signAccessToken, signRefreshToken, hashToken } from "../../services/token.service.js";
 import { fetchGoogleUser } from "../../services/google.service.js";
+import { findOrCreateOAuthUser } from "../../services/oauth-user.service.js";
 
 const GOOGLE_AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 
@@ -38,15 +39,14 @@ export const googleAuthRoutes = async (app: FastifyInstance, opts: AuthedRouteOp
       const googleUser = await fetchGoogleUser({ code, clientId, clientSecret, redirectUri });
 
       const username = googleUser.email.split("@")[0]!.replace(/[^a-z0-9]/gi, "_");
-      const user = await prisma.user.upsert({
-        where: { provider_providerId: { provider: "google", providerId: googleUser.sub } },
-        update: { email: googleUser.email, avatarUrl: googleUser.picture },
-        create: {
+      const user = await findOrCreateOAuthUser({
+        prisma,
+        profile: {
+          provider: "google",
+          providerId: googleUser.sub,
           email: googleUser.email,
           username,
           avatarUrl: googleUser.picture,
-          provider: "google",
-          providerId: googleUser.sub,
         },
       });
 
