@@ -25,14 +25,18 @@ export const makeRoomHandlers = (io: Server, prisma: PrismaClient, redis: Redis)
     const data = parsePayload({ socket, schema: RoomJoinPayloadSchema, payload });
     if (!data) return;
     const { roomId } = data;
-    const room = await prisma.room.findUnique({ where: { id: roomId } });
-    if (!room) {
-      socket.emit("error", { code: "ROOM_NOT_FOUND", message: "Room does not exist" });
-      return;
+    try {
+      const room = await prisma.room.findUnique({ where: { id: roomId } });
+      if (!room) {
+        socket.emit("error", { code: "ROOM_NOT_FOUND", message: "Room does not exist" });
+        return;
+      }
+      socket.join(roomId);
+      if (socket.userId) await setUserOnline(redis, roomId, socket.userId);
+      await broadcastRoomUsers(io, prisma, redis, roomId);
+    } catch {
+      socket.emit("error", { code: "ROOM_JOIN_FAILED", message: "Could not join room" });
     }
-    socket.join(roomId);
-    if (socket.userId) await setUserOnline(redis, roomId, socket.userId);
-    await broadcastRoomUsers(io, prisma, redis, roomId);
   };
 
   const onLeave = async (socket: Socket, payload: unknown) => {
@@ -40,8 +44,12 @@ export const makeRoomHandlers = (io: Server, prisma: PrismaClient, redis: Redis)
     if (!data) return;
     const { roomId } = data;
     socket.leave(roomId);
-    if (socket.userId) await setUserOffline(redis, roomId, socket.userId);
-    await broadcastRoomUsers(io, prisma, redis, roomId);
+    try {
+      if (socket.userId) await setUserOffline(redis, roomId, socket.userId);
+      await broadcastRoomUsers(io, prisma, redis, roomId);
+    } catch {
+      return;
+    }
   };
 
   return { onJoin, onLeave };

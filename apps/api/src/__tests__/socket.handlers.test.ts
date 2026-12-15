@@ -124,6 +124,26 @@ describe("room.handler — payload validation", () => {
   });
 });
 
+describe("room.handler — failures", () => {
+  it("onJoin emits an error instead of rejecting when presence storage fails", async () => {
+    const socket = makeSocket();
+    const redis = makeRedis();
+    (redis.set as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("redis down"));
+    const { onJoin } = makeRoomHandlers(makeIo() as never, makePrisma(), redis);
+    await expect(onJoin(socket as never, { roomId: "room-1" })).resolves.toBeUndefined();
+    expect(socket.emit).toHaveBeenCalledWith("error", expect.objectContaining({ code: "ROOM_JOIN_FAILED" }));
+  });
+
+  it("onLeave resolves even when presence storage fails", async () => {
+    const socket = makeSocket();
+    const redis = makeRedis();
+    (redis.del as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("redis down"));
+    const { onLeave } = makeRoomHandlers(makeIo() as never, makePrisma(), redis);
+    await expect(onLeave(socket as never, { roomId: "room-1" })).resolves.toBeUndefined();
+    expect(socket.leave).toHaveBeenCalledWith("room-1");
+  });
+});
+
 describe("room.handler — onLeave", () => {
   it("calls socket.leave with the roomId", async () => {
     const socket = makeSocket();
