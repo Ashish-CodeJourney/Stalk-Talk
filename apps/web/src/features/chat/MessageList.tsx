@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import type { Message } from "@stalk-talk/types";
 import { cn } from "@/lib/utils.js";
@@ -16,6 +16,7 @@ type Props = {
 };
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
+const STICK_THRESHOLD_PX = 80;
 
 const startsGroup = (prev: Message | undefined, msg: Message) =>
   !prev ||
@@ -28,6 +29,22 @@ const formatTime = (iso: string) =>
 export const MessageList = ({ messages, currentUserId, onEdit, onDelete, onReact }: Props) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const listRef = useRef<HTMLUListElement>(null);
+  const atBottomRef = useRef(true);
+  const last = messages.at(-1);
+  const lastId = last?.id;
+  const lastIsOwn = last?.userId === currentUserId;
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list || !(atBottomRef.current || lastIsOwn)) return;
+    list.scrollTop = list.scrollHeight;
+  }, [lastId, lastIsOwn]);
+
+  const trackScroll = (e: React.UIEvent<HTMLUListElement>) => {
+    const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+    atBottomRef.current = scrollHeight - scrollTop - clientHeight <= STICK_THRESHOLD_PX;
+  };
 
   if (messages.length === 0)
     return <p className="text-sm text-muted-foreground">No messages yet</p>;
@@ -44,7 +61,11 @@ export const MessageList = ({ messages, currentUserId, onEdit, onDelete, onReact
   };
 
   return (
-    <ul className="flex flex-1 flex-col gap-2 overflow-y-auto p-4">
+    <ul
+      ref={listRef}
+      onScroll={trackScroll}
+      className="flex flex-1 flex-col gap-2 overflow-y-auto p-4"
+    >
       {messages.map((msg, index) => {
         const isOwn = msg.userId === currentUserId;
         const isDeleted = Boolean(msg.deletedAt);

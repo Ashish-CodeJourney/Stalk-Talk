@@ -178,3 +178,52 @@ describe("MessageList — author and time", () => {
     expect(screen.getAllByText("alice")).toHaveLength(1);
   });
 });
+
+describe("MessageList — scrolling", () => {
+  const setGeometry = (list: HTMLElement, geometry: { scrollHeight: number; clientHeight: number }) => {
+    Object.defineProperty(list, "scrollHeight", { configurable: true, value: geometry.scrollHeight });
+    Object.defineProperty(list, "clientHeight", { configurable: true, value: geometry.clientHeight });
+  };
+
+  it("scrolls to the newest message when the reader is at the bottom", () => {
+    const first = [makeMessage({ id: "1", userId: "user-2" })];
+    const { rerender } = render(<MessageList messages={first} currentUserId="user-1" />);
+    const list = screen.getByRole("list");
+    setGeometry(list, { scrollHeight: 1000, clientHeight: 300 });
+    rerender(<MessageList messages={[...first, makeMessage({ id: "2", userId: "user-2" })]} currentUserId="user-1" />);
+    expect(list.scrollTop).toBe(1000);
+  });
+
+  it("keeps the reader's place when they have scrolled up to read history", () => {
+    const first = [makeMessage({ id: "1", userId: "user-2" })];
+    const { rerender } = render(<MessageList messages={first} currentUserId="user-1" />);
+    const list = screen.getByRole("list");
+    setGeometry(list, { scrollHeight: 1000, clientHeight: 300 });
+    list.scrollTop = 100;
+    fireEvent.scroll(list);
+    rerender(<MessageList messages={[...first, makeMessage({ id: "2", userId: "user-2" })]} currentUserId="user-1" />);
+    expect(list.scrollTop).toBe(100);
+  });
+
+  it("always scrolls to the bottom when the reader sends a message", () => {
+    const first = [makeMessage({ id: "1", userId: "user-2" })];
+    const { rerender } = render(<MessageList messages={first} currentUserId="user-1" />);
+    const list = screen.getByRole("list");
+    setGeometry(list, { scrollHeight: 1000, clientHeight: 300 });
+    list.scrollTop = 100;
+    fireEvent.scroll(list);
+    rerender(<MessageList messages={[...first, makeMessage({ id: "2", userId: "user-1" })]} currentUserId="user-1" />);
+    expect(list.scrollTop).toBe(1000);
+  });
+
+  it("treats being within 80px of the bottom as at the bottom", () => {
+    const first = [makeMessage({ id: "1", userId: "user-2" })];
+    const { rerender } = render(<MessageList messages={first} currentUserId="user-1" />);
+    const list = screen.getByRole("list");
+    setGeometry(list, { scrollHeight: 1000, clientHeight: 300 });
+    list.scrollTop = 620;
+    fireEvent.scroll(list);
+    rerender(<MessageList messages={[...first, makeMessage({ id: "2", userId: "user-2" })]} currentUserId="user-1" />);
+    expect(list.scrollTop).toBe(1000);
+  });
+});
