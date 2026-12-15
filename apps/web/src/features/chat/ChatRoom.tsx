@@ -74,7 +74,7 @@ export const ChatRoom = ({ roomId }: Props) => {
         </div>
       )}
       <MessageList messages={messages} currentUserId={userId ?? ""} onEdit={edit} onDelete={remove} onReact={react} />
-      <TypingIndicator typingUserIds={typingUserIds} />
+      <TypingIndicator typingUserIds={typingUserIds} users={presentUsers} />
       <form onSubmit={handleSend} className="flex gap-2 border-t border-border p-4">
         <Input
           value={text}
