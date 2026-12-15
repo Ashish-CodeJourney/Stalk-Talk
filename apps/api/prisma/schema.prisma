@@ -56,6 +56,8 @@ model Message {
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   room      Room       @relation(fields: [roomId], references: [id], onDelete: Cascade)
   reactions Reaction[]
+
+  @@index([roomId, createdAt])
 }
 
 model Reaction {
@@ -69,4 +71,5 @@ model Reaction {
   message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
 
   @@unique([userId, messageId, emoji])
+  @@index([messageId])
 }
