@@ -8,6 +8,8 @@ import { makeRoomHandlers } from "./handlers/room.handler.js";
 import { makeMessageHandler } from "./handlers/message.handler.js";
 import { makeReactionHandler } from "./handlers/reaction.handler.js";
 import { makeTypingHandlers } from "./handlers/typing.handler.js";
+import { startHeartbeat } from "./heartbeat.js";
+import { PRESENCE_HEARTBEAT_MS } from "../services/presence.service.js";
 
 type SocketServerOptions = {
   httpServer: HttpServer;
@@ -52,6 +54,12 @@ export const createSocketServer = ({
   const typingHandlers = makeTypingHandlers();
 
   io.on("connection", (socket) => {
+    const stopHeartbeat = startHeartbeat({
+      beat: () => roomHandlers.onHeartbeat(socket),
+      intervalMs: PRESENCE_HEARTBEAT_MS,
+    });
+    socket.on("disconnect", stopHeartbeat);
+
     socket.on("room:join", (payload) => roomHandlers.onJoin(socket, payload));
     socket.on("room:leave", (payload) => roomHandlers.onLeave(socket, payload));
     socket.on("message:send", (payload) => messageHandler.onSend(socket, payload));

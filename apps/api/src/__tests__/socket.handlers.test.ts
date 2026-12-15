@@ -1,19 +1,22 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import RedisMock from "ioredis-mock";
+import { getOnlineUserIds, PRESENCE_TTL_MS } from "../services/presence.service.js";
 import { makeRoomHandlers } from "../socket/handlers/room.handler.js";
 import { makeMessageHandler } from "../socket/handlers/message.handler.js";
 import { makeTypingHandlers } from "../socket/handlers/typing.handler.js";
 import type { PrismaClient } from "@prisma/client";
 import type { Redis } from "ioredis";
 
-const makeSocket = (userId = "user-1", joinedRooms: string[] = ["room-1"]) => {
+const makeSocket = (userId = "user-1", joinedRooms: string[] = ["room-1"], id = "socket-1") => {
   const toMock = { emit: vi.fn() };
   const broadcastToMock = { emit: vi.fn() };
+  const rooms = new Set([id, ...joinedRooms]);
   return {
-    id: "socket-1",
+    id,
     userId,
-    rooms: new Set(["socket-1", ...joinedRooms]),
-    join: vi.fn(),
-    leave: vi.fn(),
+    rooms,
+    join: vi.fn((roomId: string) => rooms.add(roomId)),
+    leave: vi.fn((roomId: string) => rooms.delete(roomId)),
     emit: vi.fn(),
     to: vi.fn().mockReturnValue(toMock),
     broadcast: { to: vi.fn().mockReturnValue(broadcastToMock) },
@@ -51,12 +54,7 @@ const makePrisma = () =>
     },
   }) as unknown as PrismaClient;
 
-const makeRedis = () =>
-  ({
-    set: vi.fn().mockResolvedValue("OK"),
-    del: vi.fn().mockResolvedValue(1),
-    keys: vi.fn().mockResolvedValue(["presence:room-1:user-1"]),
-  }) as unknown as Redis;
+const makeRedis = (): Redis => new RedisMock({ host: crypto.randomUUID() }) as unknown as Redis;
 
 describe("room.handler — onJoin", () => {
   it("calls socket.join with the roomId", async () => {
@@ -128,7 +126,9 @@ describe("room.handler — failures", () => {
   it("onJoin emits an error instead of rejecting when presence storage fails", async () => {
     const socket = makeSocket();
     const redis = makeRedis();
-    (redis.set as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("redis down"));
+    vi.spyOn(redis, "multi").mockImplementation(() => {
+      throw new Error("redis down");
+    });
     const { onJoin } = makeRoomHandlers(makeIo() as never, makePrisma(), redis);
     await expect(onJoin(socket as never, { roomId: "room-1" })).resolves.toBeUndefined();
     expect(socket.emit).toHaveBeenCalledWith("error", expect.objectContaining({ code: "ROOM_JOIN_FAILED" }));
@@ -137,10 +137,69 @@ describe("room.handler — failures", () => {
   it("onLeave resolves even when presence storage fails", async () => {
     const socket = makeSocket();
     const redis = makeRedis();
-    (redis.del as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("redis down"));
+    vi.spyOn(redis, "zrem").mockRejectedValue(new Error("redis down"));
     const { onLeave } = makeRoomHandlers(makeIo() as never, makePrisma(), redis);
     await expect(onLeave(socket as never, { roomId: "room-1" })).resolves.toBeUndefined();
     expect(socket.leave).toHaveBeenCalledWith("room-1");
+  });
+});
+
+describe("room.handler — presence", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("marks the user online in the room on join", async () => {
+    const redis = makeRedis();
+    const { onJoin } = makeRoomHandlers(makeIo() as never, makePrisma(), redis);
+    await onJoin(makeSocket("user-1", []) as never, { roomId: "room-1" });
+    expect(await getOnlineUserIds({ redis, roomId: "room-1" })).toEqual(["user-1"]);
+  });
+
+  it("keeps the user online when one of their two tabs leaves", async () => {
+    const redis = makeRedis();
+    const prisma = makePrisma();
+    const { onJoin, onLeave } = makeRoomHandlers(makeIo() as never, prisma, redis);
+    const tabA = makeSocket("user-1", [], "socket-a");
+    const tabB = makeSocket("user-1", [], "socket-b");
+    await onJoin(tabA as never, { roomId: "room-1" });
+    await onJoin(tabB as never, { roomId: "room-1" });
+    await onLeave(tabA as never, { roomId: "room-1" });
+    expect(await getOnlineUserIds({ redis, roomId: "room-1" })).toEqual(["user-1"]);
+    expect(prisma.user.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { id: { in: ["user-1"] } } }));
+  });
+
+  it("keeps the user online past the TTL while heartbeats continue", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(1_700_000_000_000);
+    const redis = makeRedis();
+    const { onJoin, onHeartbeat } = makeRoomHandlers(makeIo() as never, makePrisma(), redis);
+    const socket = makeSocket("user-1", []);
+    await onJoin(socket as never, { roomId: "room-1" });
+    vi.setSystemTime(1_700_000_000_000 + PRESENCE_TTL_MS);
+    await onHeartbeat(socket as never);
+    vi.setSystemTime(1_700_000_000_000 + 2 * PRESENCE_TTL_MS);
+    expect(await getOnlineUserIds({ redis, roomId: "room-1" })).toEqual(["user-1"]);
+  });
+
+  it("heartbeats every room the socket has joined", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(1_700_000_000_000);
+    const redis = makeRedis();
+    const { onHeartbeat } = makeRoomHandlers(makeIo() as never, makePrisma(), redis);
+    await onHeartbeat(makeSocket("user-1", ["room-1", "room-2"]) as never);
+    expect(await getOnlineUserIds({ redis, roomId: "room-1" })).toEqual(["user-1"]);
+    expect(await getOnlineUserIds({ redis, roomId: "room-2" })).toEqual(["user-1"]);
+    expect(await getOnlineUserIds({ redis, roomId: "socket-1" })).toEqual([]);
+  });
+
+  it("heartbeat resolves even when presence storage fails", async () => {
+    const redis = makeRedis();
+    vi.spyOn(redis, "multi").mockImplementation(() => {
+      throw new Error("redis down");
+    });
+    const { onHeartbeat } = makeRoomHandlers(makeIo() as never, makePrisma(), redis);
+    await expect(onHeartbeat(makeSocket() as never)).resolves.toBeUndefined();
   });
 });
 

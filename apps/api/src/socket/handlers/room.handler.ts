@@ -3,7 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import type { Redis } from "ioredis";
 import { RoomJoinPayloadSchema, RoomLeavePayloadSchema } from "@stalk-talk/types";
 import { parsePayload } from "../guards.js";
-import { setUserOnline, setUserOffline, getOnlineUserIds } from "../../services/presence.service.js";
+import { markOnline, markOffline, getOnlineUserIds } from "../../services/presence.service.js";
 
 declare module "socket.io" {
   interface Socket {
@@ -12,7 +12,7 @@ declare module "socket.io" {
 }
 
 const broadcastRoomUsers = async (io: Server, prisma: PrismaClient, redis: Redis, roomId: string) => {
-  const userIds = await getOnlineUserIds(redis, roomId);
+  const userIds = await getOnlineUserIds({ redis, roomId });
   const users = await prisma.user.findMany({
     where: { id: { in: userIds } },
     select: { id: true, username: true, avatarUrl: true },
@@ -32,7 +32,7 @@ export const makeRoomHandlers = (io: Server, prisma: PrismaClient, redis: Redis)
         return;
       }
       socket.join(roomId);
-      if (socket.userId) await setUserOnline(redis, roomId, socket.userId);
+      if (socket.userId) await markOnline({ redis, roomId, userId: socket.userId, connectionId: socket.id });
       await broadcastRoomUsers(io, prisma, redis, roomId);
     } catch {
       socket.emit("error", { code: "ROOM_JOIN_FAILED", message: "Could not join room" });
@@ -45,12 +45,25 @@ export const makeRoomHandlers = (io: Server, prisma: PrismaClient, redis: Redis)
     const { roomId } = data;
     socket.leave(roomId);
     try {
-      if (socket.userId) await setUserOffline(redis, roomId, socket.userId);
+      if (socket.userId) await markOffline({ redis, roomId, userId: socket.userId, connectionId: socket.id });
       await broadcastRoomUsers(io, prisma, redis, roomId);
     } catch {
       return;
     }
   };
 
-  return { onJoin, onLeave };
+  const onHeartbeat = async (socket: Socket) => {
+    const userId = socket.userId;
+    if (!userId) return;
+    const joinedRooms = [...socket.rooms].filter((roomId) => roomId !== socket.id);
+    try {
+      await Promise.all(
+        joinedRooms.map((roomId) => markOnline({ redis, roomId, userId, connectionId: socket.id }))
+      );
+    } catch {
+      return;
+    }
+  };
+
+  return { onJoin, onLeave, onHeartbeat };
 };

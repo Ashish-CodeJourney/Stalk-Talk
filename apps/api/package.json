@@ -33,9 +33,11 @@
   "devDependencies": {
     "@stalk-talk/config": "workspace:*",
     "@types/bcryptjs": "^3.0.0",
+    "@types/ioredis-mock": "^8.2.9",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
+    "ioredis-mock": "^9.0.0",
     "tsx": "^4.23.16",
     "vitest": "^4.1.12"
   }
