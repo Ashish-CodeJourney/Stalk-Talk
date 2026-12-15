@@ -13,21 +13,21 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@fastify/cookie": "^11.0.2",
+    "@fastify/cookie": "^11.1.5",
     "@fastify/cors": "^10.0.2",
-    "@fastify/jwt": "^10.1.0",
-    "@fastify/rate-limit": "^11.0.0",
-    "@prisma/adapter-pg": "^7.8.0",
-    "@prisma/client": "^7.8.0",
+    "@fastify/jwt": "^10.2.9",
+    "@fastify/rate-limit": "^11.3.0",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "@socket.io/redis-adapter": "^8.3.0",
     "@stalk-talk/types": "workspace:*",
     "bcryptjs": "^3.0.3",
-    "fastify": "^5.3.3",
+    "fastify": "^5.12.9",
     "ioredis": "^5.11.1",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.22.0",
-    "prisma": "^7.8.0",
-    "socket.io": "^4.8.3",
+    "prisma": "^7.10.1",
+    "socket.io": "^4.8.4",
     "zod": "^3.25.76"
   },
   "devDependencies": {
@@ -35,7 +35,7 @@
     "@types/bcryptjs": "^3.0.0",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.15.29",
-    "@types/pg": "^8.20.0",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.19.3",
     "vitest": "^3.2.4"
   }
